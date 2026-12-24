@@ -1,6 +1,6 @@
 {
   "name": "@tarojs/components-advanced",
-  "version": "4.2.1",
+  "version": "4.3.3",
   "description": "",
   "author": "O2Team",
   "license": "MIT",
@@ -11,6 +11,8 @@
     "typings"
   ],
   "sideEffects": [
+    "./dist/components/**/loader.js",
+    "**/style/*.js",
     "*.scss",
     "*.css"
   ],
@@ -19,11 +21,18 @@
     "prebuild": "pnpm run clean",
     "build": "rollup -c",
     "clean": "rimraf ./dist",
-    "dev": "pnpm run build -w"
+    "dev": "pnpm run build -w",
+    "test": "jest",
+    "test:build": "pnpm run build && node --test __tests__/water-flow-build.test.mjs",
+    "test:ci": "jest --ci --runInBand"
   },
   "keywords": [],
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
   "dependencies": {
     "@tarojs/components": "workspace:*",
+    "@tarojs/components-react": "workspace:*",
     "classnames": "^2.2.5",
     "csstype": "^3.1.1",
     "memoize-one": "^6.0.0",
@@ -33,6 +42,7 @@
     "@tarojs/runtime": "workspace:*",
     "@tarojs/shared": "workspace:*",
     "@tarojs/taro": "workspace:*",
+    "identity-obj-proxy": "^3.0.0",
     "vue": "3.2.47"
   },
   "peerDependencies": {

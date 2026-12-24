@@ -15,7 +15,6 @@ import { isArray } from '@tarojs/shared'
 import axios from 'axios'
 import * as inquirer from 'inquirer'
 import * as ora from 'ora'
-import * as semver from 'semver'
 
 import { clearConsole, getPkgVersion, getRootPath } from '../util'
 import { TEMPLATE_CREATOR } from './constants'
@@ -43,6 +42,7 @@ export interface IProjectConf {
   hideDefaultTemplate?: boolean
   framework: string
   compiler?: string
+  platforms?: string[]
   ask?: (config: object) => Promise<void> | void
   /**
    * 内部标记：由 `taro init .` / `./` 触发。
@@ -61,6 +61,7 @@ interface AskMethods {
 }
 
 const NONE_AVAILABLE_TEMPLATE = '无可用模板'
+const { assertNodeVersionForProgrammatic } = require('../../bin/check-node-version')
 
 function resolveProjectConf (conf: IProjectConfOptions): IProjectConfOptions {
   if (!conf.projectName || !/^\.(?:[\\/])?$/.test(conf.projectName)) return conf
@@ -85,11 +86,8 @@ export default class Project extends Creator {
   public conf: IProjectConfOptions
 
   constructor (options: IProjectConfOptions) {
+    assertNodeVersionForProgrammatic()
     super(options.sourceRoot)
-    const unSupportedVer = semver.lt(process.version, 'v18.0.0')
-    if (unSupportedVer) {
-      throw new Error('Node.js 版本过低，推荐升级 Node.js 至 v18.0.0+')
-    }
     this.rootPath = this._rootPath
 
     this.conf = resolveProjectConf(Object.assign(
@@ -133,6 +131,7 @@ export default class Project extends Creator {
     this.askTypescript(conf, prompts)
     this.askBuildEs5(conf, prompts)
     this.askCSS(conf, prompts)
+    this.askPlatforms(conf, prompts)
     this.askNpm(conf, prompts)
     const answers = await inquirer.prompt<IProjectConf>(prompts)
 
@@ -265,6 +264,47 @@ export default class Project extends Creator {
         choices: cssChoices
       })
     }
+  }
+
+  askPlatforms: AskMethods = function (conf, prompts) {
+    if (typeof conf.platforms === 'string') {
+      conf.platforms = (conf.platforms as unknown as string).split(',').map(p => p.trim()).filter(Boolean)
+    }
+
+    const platformChoices = [
+      { name: '微信小程序', value: 'weapp' },
+      { name: '支付宝小程序', value: 'alipay' },
+      { name: '百度小程序', value: 'swan' },
+      { name: '字节跳动小程序', value: 'tt' },
+      { name: 'QQ 小程序', value: 'qq' },
+      { name: '京东小程序', value: 'jd' },
+      { name: 'H5', value: 'h5' },
+      { name: '鸿蒙元服务（Hybrid）', value: 'harmony-hybrid' },
+      { name: 'React Native', value: 'rn' }
+    ]
+
+    if (isArray(conf.platforms)) {
+      const supportedPlatforms = new Set(platformChoices.map(choice => choice.value))
+      const invalidPlatforms = conf.platforms.filter(
+        platform => !supportedPlatforms.has(platform)
+      )
+
+      if (conf.platforms.length === 0 || invalidPlatforms.length > 0) {
+        throw new Error(`无效的平台配置: ${invalidPlatforms.join(', ') || '未选择平台'}`)
+      }
+      return
+    }
+
+    prompts.push({
+      type: 'checkbox',
+      name: 'platforms',
+      message: '请选择需要支持的平台？',
+      choices: platformChoices,
+      default: ['weapp', 'h5'],
+      validate (input: string[]) {
+        return input.length > 0 || '请至少选择一个平台！'
+      }
+    })
   }
 
   askCompiler: AskMethods = function (conf, prompts) {
@@ -511,7 +551,7 @@ export default class Project extends Creator {
         template,
         npm,
         framework,
-        css: this.conf.css || 'none',
+        css: this.conf.css || 'None',
         autoInstall: autoInstall,
         templateRoot: getRootPath(),
         version: getPkgVersion(),
@@ -520,8 +560,9 @@ export default class Project extends Creator {
         date: this.conf.date,
         description: this.conf.description,
         compiler: this.conf.compiler,
-        period: 'createApp',
-      }, handler)
+        period: 'CreateAPP',
+        platforms: this.conf.platforms,
+      } as any, handler)
       cb && cb()
     } catch (error) {
       console.log(chalk.red('创建项目失败: ', error))

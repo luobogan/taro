@@ -43,20 +43,36 @@ export const getVideoInfo: typeof Taro.getVideoInfo = async function (options) {
   const video = document.createElement('video')
   video.crossOrigin = 'Anonymous'
   video.preload = 'metadata'
-  video.src = src
 
   return new Promise((resolve, reject) => {
+    const clearListeners = () => {
+      video.onloadedmetadata = null
+      video.onerror = null
+    }
+
+    video.onerror = () => {
+      clearListeners()
+      handle.fail({
+        errMsg: video.error?.message || 'Failed to load video'
+      }, { resolve, reject })
+    }
+
     video.onloadedmetadata = () => {
-      res.duration = video.duration
+      clearListeners()
+      const { duration } = video
+      res.duration = duration
       res.height = video.videoHeight
       res.width = video.videoWidth
 
       fetch(src)
-        .then(async e => {
-          const blob = await e.blob()
+        .then(async response => {
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`)
+          }
+          const blob = await response.blob()
           res.type = blob.type
-          res.size = blob.size
-          res.bitrate = blob.size / video.duration
+          res.size = blob.size / 1000
+          res.bitrate = duration > 0 ? res.size * 8 / duration : 0
 
           handle.success(res, { resolve, reject })
         })
@@ -66,5 +82,7 @@ export const getVideoInfo: typeof Taro.getVideoInfo = async function (options) {
           }, { resolve, reject })
         })
     }
+
+    video.src = src
   })
 }

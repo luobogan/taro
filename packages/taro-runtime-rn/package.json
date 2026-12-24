@@ -1,6 +1,6 @@
 {
   "name": "@tarojs/runtime-rn",
-  "version": "4.2.1",
+  "version": "4.3.3",
   "description": "taro-runtime-rn",
   "author": "O2Team",
   "license": "MIT",
@@ -30,7 +30,7 @@
     "url": "https://github.com/NervJS/taro/issues"
   },
   "engines": {
-    "node": ">= 18"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "dependencies": {
     "@tarojs/components-rn": "workspace:*",

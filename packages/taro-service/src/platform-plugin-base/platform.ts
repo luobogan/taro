@@ -8,7 +8,7 @@ interface IWrapper {
   close? (): void
 }
 
-const VALID_COMPILER = ['webpack5', 'vite']
+const VALID_COMPILER = ['webpack5', 'vite', 'rspack']
 const DEFAULT_COMPILER = 'webpack5'
 
 export class Transaction<T = TaroPlatform> {
@@ -65,6 +65,19 @@ export default abstract class TaroPlatform<T extends TConfig = TConfig> {
 
   public getConfig() {
     return this.config
+  }
+
+  protected resolveRunnerPkg (defaultRunnerPkg: string) {
+    const compiler = this.config.compiler
+    const runner = typeof compiler === 'object' ? compiler.runner : undefined
+
+    if (runner === undefined) return defaultRunnerPkg
+
+    if (typeof runner !== 'string' || runner.length === 0 || runner.trim() !== runner) {
+      throw new Error('compiler.runner 必须是非空且不包含首尾空白的字符串')
+    }
+
+    return runner
   }
 
   protected emptyOutputDir (excludes: Array<string | RegExp> = []) {

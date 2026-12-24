@@ -9,15 +9,13 @@ import { getPkgVersion } from './util'
 
 const DISABLE_GLOBAL_CONFIG_COMMANDS = ['global-config', 'doctor', 'update', 'config']
 const DEFAULT_FRAMEWORK = 'react'
+const { assertNodeVersionForProgrammatic } = require('../bin/check-node-version')
 
 export default class CLI {
   appPath: string
   constructor(appPath?: string) {
+    assertNodeVersionForProgrammatic()
     this.appPath = appPath || process.cwd()
-    const majorVersion = parseInt(process.version.substring(1).split('.')[0], 10)
-    if (majorVersion < 20) {
-      console.warn('Taro 将不再支持 Node.js 小于 20 的版本。请升级 Node.js 至 20 或更高版本。')
-    }
   }
 
   run () {
@@ -180,6 +178,10 @@ export default class CLI {
             isBuildNativeComp: _[1] === 'native-components',
             // Note: 新的混合编译模式，支持把组件单独编译为原生组件
             newBlended: Boolean(args['new-blended']),
+            // Note: 共享运行时（split 模式）：把 Taro/React 运行时 external 到全局，不打进业务包
+            sharedRuntime: Boolean(args['shared-runtime']),
+            // Note: 共享运行时模式，当前仅支持 split。校验在 build 命令内做 fail-fast
+            sharedRuntimeMode: args['shared-runtime-mode'],
             // Note: 是否禁用编译
             withoutBuild: !args.build,
             noInjectGlobalStyle: !args['inject-global-style'],

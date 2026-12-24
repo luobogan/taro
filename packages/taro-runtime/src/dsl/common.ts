@@ -9,8 +9,9 @@ import {
 import { raf } from '../bom/raf'
 import { taroWindowProvider } from '../bom/window'
 import { BEHAVIORS, CONTEXT_ACTIONS, CUSTOM_WRAPPER, EXTERNAL_CLASSES, ON_HIDE, ON_LOAD, ON_READY, ON_SHOW, OPTIONS, PAGE_INIT, VIEW } from '../constants'
-import { Current } from '../current'
+import { Current, getCurrentInstance } from '../current'
 import { eventHandler } from '../dom/event'
+import { bumpNearestCtxEpochForRoot } from '../dom/nearest-ctx'
 import { eventCenter } from '../emitter/emitter'
 import env from '../env'
 import { perf } from '../perf'
@@ -19,7 +20,7 @@ import { addLeadingSlash } from '../utils/router'
 
 import type { TaroRootElement } from '../dom/root'
 import type { MpInstance, PageConfig, TFunc } from '../interface'
-import type { Instance, PageInstance, PageProps } from './instance'
+import type { Instance, PageContext, PageInstance, PageProps } from './instance'
 
 const instances = new Map<string, Instance>()
 const pageId = incrementId()
@@ -89,7 +90,15 @@ export function getOnHideEventKey (path: string) {
   return path + '.' + ON_HIDE
 }
 
-export function createPageConfig (component: any, pageName?: string, data?: Record<string, unknown>, pageConfig?: PageConfig) {
+export function createPageConfig (
+  component: any,
+  pageName?: string,
+  data?: Record<string, unknown>,
+  pageConfig?: PageConfig | (() => PageConfig),
+  pageContexts?: Map<string, PageContext>
+) {
+  // 热更新可保留原生回调，在新页面加载时再读取当前配置。
+  const getPageConfig = () => isFunction(pageConfig) ? pageConfig() : pageConfig
   // 小程序 Page 构造器是一个傲娇小公主，不能把复杂的对象挂载到参数上
   const id = pageName ?? `taro_page_${pageId()}`
   const [
@@ -118,6 +127,7 @@ export function createPageConfig (component: any, pageName?: string, data?: Reco
     if (!isUndefined(page.exitState)) {
       Current.router.exitState = page.exitState
     }
+    return Current.router
   }
   let loadResolver: (...args: unknown[]) => void
   let hasLoaded: Promise<void>
@@ -128,7 +138,7 @@ export function createPageConfig (component: any, pageName?: string, data?: Reco
       perf.start(PAGE_INIT)
 
       Current.page = this as any
-      this.config = pageConfig || {}
+      this.config = getPageConfig() || {}
 
       // this.$taroPath 是页面唯一标识
       const uniqueOptions = Object.assign({}, options, { $taroTimestamp: Date.now() })
@@ -141,7 +151,10 @@ export function createPageConfig (component: any, pageName?: string, data?: Reco
         this.$taroParams = uniqueOptions
       }
 
-      setCurrentRouter(this)
+      const router = setCurrentRouter(this)
+
+      // 鸿蒙ASCF小程序特殊处理，完成 _taroInstance 初始化绑定
+      getCurrentInstance()
 
       // 初始化当前页面的上下文信息
       if (process.env.TARO_PLATFORM !== 'web') {
@@ -157,10 +170,13 @@ export function createPageConfig (component: any, pageName?: string, data?: Reco
           }
 
           ensure(pageElement !== null, '没有找到页面实例。')
+          // 首次挂载完成后才允许热替换重放生命周期。同一路由的不同实例各自保存上下文。
+          pageContexts?.set($taroPath, { page: this, router })
           safeExecute($taroPath, ON_LOAD, this.$taroParams)
           loadResolver()
           if (process.env.TARO_PLATFORM !== 'web') {
             pageElement.ctx = this
+            bumpNearestCtxEpochForRoot(pageElement)
             if (process.env.TARO_ENV === 'tt' && isEnableTTDom()) {
               (pageElement as any).sync()
             } else {
@@ -183,6 +199,7 @@ export function createPageConfig (component: any, pageName?: string, data?: Reco
       if (process.env.TARO_PLATFORM !== 'web') {
         taroWindowProvider.trigger(CONTEXT_ACTIONS.DESTROY, $taroPath)
       }
+      pageContexts?.delete($taroPath)
       // 触发onUnload生命周期
       safeExecute($taroPath, ONUNLOAD)
       unmounting = true
@@ -190,6 +207,7 @@ export function createPageConfig (component: any, pageName?: string, data?: Reco
         unmounting = false
         instances.delete($taroPath)
         if (pageElement) {
+          bumpNearestCtxEpochForRoot(pageElement)
           pageElement.ctx = null
           pageElement = null
         }
@@ -212,12 +230,17 @@ export function createPageConfig (component: any, pageName?: string, data?: Reco
       hasLoaded.then(() => {
         // 设置 Current 的 page 和 router
         Current.page = this as any
-        setCurrentRouter(this)
+        const router = setCurrentRouter(this)
         // 恢复上下文信息
         if (process.env.TARO_PLATFORM !== 'web') {
           taroWindowProvider.trigger(CONTEXT_ACTIONS.RECOVER, this.$taroPath)
         }
         // 触发生命周期
+        const context = pageContexts?.get(this.$taroPath)
+        if (context) {
+          context.router = router
+          context.showOptions = options
+        }
         safeExecute(this.$taroPath, ON_SHOW, options)
         // 通过事件触发子组件的生命周期
         raf(() => eventCenter.trigger(getOnShowEventKey(id)))
@@ -234,6 +257,10 @@ export function createPageConfig (component: any, pageName?: string, data?: Reco
         Current.router = null
       }
       // 触发生命周期
+      const context = pageContexts?.get(this.$taroPath)
+      if (context) {
+        context.showOptions = undefined
+      }
       safeExecute(this.$taroPath, ON_HIDE)
       // 通过事件触发子组件的生命周期
       eventCenter.trigger(getOnHideEventKey(id))
@@ -286,7 +313,7 @@ export function createPageConfig (component: any, pageName?: string, data?: Reco
     if (component[lifecycle] ||
       component.prototype?.[lifecycle] ||
       component[lifecycle.replace(/^on/, 'enable')] ||
-      pageConfig?.[lifecycle.replace(/^on/, 'enable')]
+      getPageConfig()?.[lifecycle.replace(/^on/, 'enable')]
     ) {
       config[lifecycle] = function (...args) {
         const target = args[0]?.target
@@ -315,7 +342,7 @@ export function createPageConfig (component: any, pageName?: string, data?: Reco
 
 export function createComponentConfig (component: React.ComponentClass, componentName?: string, data?: Record<string, unknown>) {
   const id = componentName ?? `taro_component_${pageId()}`
-  let componentElement: TaroRootElement | null = null
+  const componentRoots = new WeakMap<MpInstance, TaroRootElement>()
   const [ATTACHED, DETACHED] = hooks.call('getMiniLifecycleImpl')!.component
 
   const config: any = {
@@ -326,12 +353,14 @@ export function createComponentConfig (component: React.ComponentClass, componen
       const path = getPath(id, { id: this.pageIdCache })
 
       Current.app!.mount!(component, path, () => {
-        componentElement = env.document.getElementById<TaroRootElement>(path)
+        const componentElement = env.document.getElementById<TaroRootElement>(path)
         ensure(componentElement !== null, '没有找到组件实例。')
+        componentRoots.set(this, componentElement)
         this.$taroInstances = instances.get(path)
         safeExecute(path, ON_LOAD)
         if (process.env.TARO_PLATFORM !== 'web') {
           componentElement.ctx = this
+          bumpNearestCtxEpochForRoot(componentElement)
           if (process.env.TARO_ENV !== 'tt' || !isEnableTTDom()) {
             componentElement.performUpdate(true)
           }
@@ -342,9 +371,13 @@ export function createComponentConfig (component: React.ComponentClass, componen
       const path = getPath(id, { id: this.pageIdCache })
 
       Current.app!.unmount!(path, () => {
+        // The mount callback may have run after detach was queued.
+        const componentElement = componentRoots.get(this)
+        componentRoots.delete(this)
         instances.delete(path)
         if (componentElement) {
           componentElement.ctx = null
+          bumpNearestCtxEpochForRoot(componentElement)
         }
       })
     },
@@ -364,23 +397,29 @@ export function createComponentConfig (component: React.ComponentClass, componen
   return config
 }
 
-export function createRecursiveComponentConfig (componentName?: string) {
+export function createRecursiveComponentConfig (
+  componentName?: string,
+  forceCustomWrapper = false
+) {
   const isCustomWrapper = componentName === CUSTOM_WRAPPER
   const [ATTACHED, DETACHED] = hooks.call('getMiniLifecycleImpl')!.component
 
-  const lifeCycles = isCustomWrapper
+  const lifeCycles = isCustomWrapper || forceCustomWrapper
     ? {
       [ATTACHED] () {
         if (process.env.TARO_ENV === 'tt' && isEnableTTDom()) {
           return
         }
 
-        const componentId = this.data.i?.sid || this.props.i?.sid
+        const componentId = this.data?.i?.sid || this.props?.i?.sid
         if (isString(componentId)) {
-          customWrapperCache.set(componentId, this)
+          if (isCustomWrapper) {
+            customWrapperCache.set(componentId, this)
+          }
           const el = env.document.getElementById(componentId)
           if (el) {
             el.ctx = this
+            bumpNearestCtxEpochForRoot(el._root)
           }
         }
       },
@@ -389,12 +428,15 @@ export function createRecursiveComponentConfig (componentName?: string) {
           return
         }
 
-        const componentId = this.data.i?.sid || this.props.i?.sid
+        const componentId = this.data?.i?.sid || this.props?.i?.sid
         if (isString(componentId)) {
-          customWrapperCache.delete(componentId)
+          if (isCustomWrapper) {
+            customWrapperCache.delete(componentId)
+          }
           const el = env.document.getElementById(componentId)
           if (el) {
             el.ctx = null
+            bumpNearestCtxEpochForRoot(el._root)
           }
         }
       }
@@ -429,5 +471,5 @@ export function createRecursiveComponentConfig (componentName?: string) {
         eh: eventHandler
       },
       ...lifeCycles
-    }, { isCustomWrapper })
+    }, { isCustomWrapper, forceCustomWrapper })
 }

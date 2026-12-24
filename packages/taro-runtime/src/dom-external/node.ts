@@ -1,7 +1,9 @@
 import { DATASET, OBJECT, PROPS, STYLE } from '../constants'
+import { copyDatasetAttributeOrder } from '../dom/dataset'
 import { NodeType } from '../dom/node_types'
-import { parser } from '../dom-external/inner-html/parser'
+import { copyHtmlSpanNames, parser } from '../dom-external/inner-html/parser'
 
+import type { TaroElement } from '../dom/element'
 import type { TaroNode } from '../dom/node'
 
 export type IPosition = 'beforebegin' | 'afterbegin' | 'beforeend' | 'afterend'
@@ -15,7 +17,10 @@ export function insertAdjacentHTML (
   position: IPosition,
   html: string
 ) {
-  const parsedNodes = parser(html, this.ownerDocument)
+  const parsedNodes = parser(html, this.ownerDocument, this)
+  // Keep the insertion anchors stable while adding multiple parsed nodes.
+  const firstChild = this.firstChild
+  const nextSibling = this.nextSibling
 
   for (let i = 0; i < parsedNodes.length; i++) {
     const n = parsedNodes[i]
@@ -25,17 +30,13 @@ export function insertAdjacentHTML (
         this.parentNode?.insertBefore(n, this)
         break
       case 'afterbegin':
-        if (this.hasChildNodes()) {
-          this.insertBefore(n, this.childNodes[0])
-        } else {
-          this.appendChild(n)
-        }
+        this.insertBefore(n, firstChild)
         break
       case 'beforeend':
         this.appendChild(n)
         break
       case 'afterend':
-        this.parentNode?.appendChild(n)
+        this.parentNode?.insertBefore(n, nextSibling)
         break
     }
   }
@@ -47,6 +48,7 @@ export function cloneNode (this: TaroNode, isDeep = false) {
 
   if (this.nodeType === NodeType.ELEMENT_NODE) {
     newNode = document.createElement(this.nodeName)
+    copyHtmlSpanNames(this as TaroElement, newNode)
   } else if (this.nodeType === NodeType.TEXT_NODE) {
     newNode = document.createTextNode('')
   }
@@ -65,20 +67,24 @@ export function cloneNode (this: TaroNode, isDeep = false) {
   }
 
   if (isDeep) {
-    newNode.childNodes = this.childNodes.map(node => (node as any).cloneNode(true))
+    newNode.childNodes = this.childNodes.map(node => {
+      const child = (node as any).cloneNode(true)
+      child.parentNode = newNode
+      return child
+    })
+  }
+
+  if (this.nodeType === NodeType.ELEMENT_NODE) {
+    copyDatasetAttributeOrder(this as TaroElement, newNode)
   }
 
   return newNode
 }
 
-export function contains (this: TaroNode, node: TaroNode & { id?: string }): boolean {
-  let isContains = false
-  this.childNodes.some(childNode => {
-    const { uid } = childNode
-    if (uid === node.uid || uid === node.id || (childNode as any).contains(node)) {
-      isContains = true
-      return true
-    }
-  })
-  return isContains
+export function contains (this: TaroNode, node: TaroNode | null): boolean {
+  while (node) {
+    if (node === this) return true
+    node = node.parentNode
+  }
+  return false
 }

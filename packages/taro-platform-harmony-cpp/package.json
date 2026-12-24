@@ -1,6 +1,6 @@
 {
   "name": "@tarojs/plugin-platform-harmony-cpp",
-  "version": "4.2.1",
+  "version": "4.3.3",
   "description": "鸿蒙系统插件 C-API 版本",
   "author": "O2Team",
   "homepage": "https://gitee.com/openharmony-sig/taro",
@@ -32,6 +32,9 @@
     "remove:reference": "pnpm run tsx --files ./scripts/reference",
     "rollup": "rollup --config rollup.config.ts --configPlugin @rollup/plugin-typescript",
     "tsx": "ts-node --skipIgnore"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
   },
   "dependencies": {
     "@babel/core": "^7.24.7",

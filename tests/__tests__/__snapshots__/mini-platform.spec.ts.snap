@@ -785,7 +785,12 @@ require("./runtime");
             }
         });
         mergeReconciler(hostConfig);
-        mergeInternalComponents(components);
+        const runtime_internalComponents = mergeInternalComponents(components);
+        const slider = runtime_internalComponents.Slider;
+        if (slider) {
+            delete slider["block-size"];
+            delete slider["block-color"];
+        }
         var taro_runtime = __webpack_require__("../../mocks/taro-runtime.ts");
         function setReconciler() {}
         function connectReactPage() {}
@@ -2878,6 +2883,31 @@ require("./runtime");
             RichText: {
                 space: _empty,
                 "user-select": _false
+            },
+            ScrollView: {
+                "scroll-x": _false,
+                "scroll-y": _false,
+                "upper-threshold": "50",
+                "lower-threshold": "50",
+                "scroll-top": _empty,
+                "scroll-left": _empty,
+                "scroll-into-view": _empty,
+                "scroll-with-animation": _false,
+                "enable-back-to-top": _false,
+                bindscrolltoupper: _empty,
+                bindscrolltolower: _empty,
+                bindscroll: _empty,
+                "enable-flex": _false,
+                "enable-passive": _false,
+                "refresher-enabled": _false,
+                "refresher-threshold": "45",
+                "refresher-default-style": singleQuote("black"),
+                "refresher-background": singleQuote("#FFF"),
+                "refresher-triggered": _false,
+                bindrefresherpulling: _empty,
+                bindrefresherrefresh: _empty,
+                bindrefresherrestore: _empty,
+                bindrefresherabort: _empty
             }
         };
         const hostConfig = {
@@ -3839,7 +3869,7 @@ require("./runtime");
 (jd["webpackJsonp"] = jd["webpackJsonp"] || []).push([ [ "comp" ], {
     "../../../../packages/taro-webpack5-runner/dist/template/comp.js": function(__unused_webpack_module, __unused_webpack___webpack_exports__, __webpack_require__) {
         var _tarojs_runtime__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__("../../mocks/taro-runtime.ts");
-        Component((0, _tarojs_runtime__WEBPACK_IMPORTED_MODULE_0__.s$)());
+        Component((0, _tarojs_runtime__WEBPACK_IMPORTED_MODULE_0__.s$)(undefined, false));
     }
 }, function(__webpack_require__) {
     var __webpack_exec__ = function(moduleId) {
@@ -4473,7 +4503,6 @@ exports[`mini-platform qq should base template loop 10 times 2`] = `
 /** filePath: dist/js/app.js **/
 (function() {
     "use strict";
-    var __webpack_exports__ = {};
     const react_Component = {};
     var react = "react-mock";
     var App = null && function(_Component) {
@@ -4515,7 +4544,6 @@ exports[`mini-platform qq should build qq app 2`] = `
 /** filePath: dist/js/app.js **/
 (function() {
     "use strict";
-    var __webpack_exports__ = {};
     const react_Component = {};
     var react = "react-mock";
     var App = null && function(_Component) {
@@ -4557,7 +4585,6 @@ exports[`mini-platform swan should build swan app 2`] = `
 /** filePath: dist/js/app.js **/
 (function() {
     "use strict";
-    var __webpack_exports__ = {};
     const react_Component = {};
     var react = "react-mock";
     var App = null && function(_Component) {

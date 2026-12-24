@@ -1,8 +1,10 @@
 import Taro from '@tarojs/api'
 
 import { CallbackManager } from '../../utils/handler'
+import { parseResponseHeaders } from './response-headers'
 import {
   convertObjectUrlToBlob,
+  inactiveTransferTask,
   NETWORK_TIMEOUT,
   setHeader,
   XHR_STATS
@@ -10,6 +12,7 @@ import {
 
 const createUploadTask = ({ url, filePath, formData = {}, name, header, timeout, fileName, withCredentials = true, success, error }): Taro.UploadTask => {
   let timeoutInter: ReturnType<typeof setTimeout>
+  let settled = false
   let formKey
   const apiName = 'uploadFile'
   const xhr = new XMLHttpRequest()
@@ -17,6 +20,23 @@ const createUploadTask = ({ url, filePath, formData = {}, name, header, timeout,
   const callbackManager = {
     headersReceived: new CallbackManager(),
     progressUpdate: new CallbackManager()
+  }
+
+  const cleanup = () => {
+    settled = true
+    clearTimeout(timeoutInter)
+    xhr.onload = null
+    xhr.onabort = null
+    xhr.onerror = null
+    xhr.upload.onprogress = null
+    xhr.onreadystatechange = null
+  }
+
+  const fail = (message: string | undefined, abortRequest = false) => {
+    if (settled) return
+    cleanup()
+    if (abortRequest) xhr.abort()
+    error({ errMsg: `${apiName}:fail ${message}` })
   }
 
   xhr.open('POST', url)
@@ -39,13 +59,14 @@ const createUploadTask = ({ url, filePath, formData = {}, name, header, timeout,
   xhr.onreadystatechange = () => {
     if (xhr.readyState !== XHR_STATS.HEADERS_RECEIVED) return
     callbackManager.headersReceived.trigger({
-      header: xhr.getAllResponseHeaders()
+      header: parseResponseHeaders(xhr.getAllResponseHeaders())
     })
   }
 
   xhr.onload = () => {
+    if (settled) return
     const status = xhr.status
-    clearTimeout(timeoutInter)
+    cleanup()
     success({
       errMsg: `${apiName}:ok`,
       statusCode: status,
@@ -53,56 +74,30 @@ const createUploadTask = ({ url, filePath, formData = {}, name, header, timeout,
     })
   }
 
-  xhr.onabort = () => {
-    clearTimeout(timeoutInter)
-    error({
-      errMsg: `${apiName}:fail abort`
-    })
-  }
+  xhr.onabort = () => fail('abort')
 
-  xhr.onerror = (e: ProgressEvent<EventTarget> & { message?: string }) => {
-    clearTimeout(timeoutInter)
-    error({
-      errMsg: `${apiName}:fail ${e.message}`
-    })
-  }
+  xhr.onerror = (e: ProgressEvent<EventTarget> & { message?: string }) => fail(e.message)
 
   /**
    * 中断任务
    */
-  const abort = () => {
-    clearTimeout(timeoutInter)
-    xhr.abort()
-  }
+  const abort = () => fail('abort', true)
 
   const send = () => {
+    timeoutInter = setTimeout(() => fail('timeout', true), timeout || NETWORK_TIMEOUT)
     xhr.send(form)
-    timeoutInter = setTimeout(() => {
-      xhr.onabort = null
-      xhr.onload = null
-      xhr.upload.onprogress = null
-      xhr.onreadystatechange = null
-      xhr.onerror = null
-      abort()
-      error({
-        errMsg: `${apiName}:fail timeout`
-      })
-    }, timeout || NETWORK_TIMEOUT)
   }
 
-  convertObjectUrlToBlob(filePath)
+  convertObjectUrlToBlob(filePath, timeout || NETWORK_TIMEOUT)
     .then((fileObj: string | (Blob & { name?: string })) => {
+      if (settled) return
       if (!fileName) {
         fileName = typeof fileObj !== 'string' && fileObj.name
       }
       form.append(name, fileObj as Blob, fileName || `file-${Date.now()}`)
       send()
     })
-    .catch(e => {
-      error({
-        errMsg: `${apiName}:fail ${e.message}`
-      })
-    })
+    .catch(e => fail(String(e?.message ?? e?.status ?? 'file conversion failed')))
 
   /**
    * 监听 HTTP Response Header 事件。会比请求完成事件更早
@@ -141,26 +136,32 @@ const createUploadTask = ({ url, filePath, formData = {}, name, header, timeout,
 export const uploadFile: typeof Taro.uploadFile = ({ url, filePath, name, header, formData, timeout, fileName, withCredentials, success, fail, complete }) => {
   let task!: Taro.UploadTask
   const result: ReturnType<typeof Taro.uploadFile> = new Promise((resolve, reject) => {
-    task = createUploadTask({
-      url,
-      header,
-      name,
-      filePath,
-      formData,
-      timeout,
-      fileName,
-      withCredentials,
-      success: res => {
-        success && success(res)
-        complete && complete(res)
-        resolve(res)
-      },
-      error: res => {
-        fail && fail(res)
-        complete && complete(res)
-        reject(res)
-      }
-    })
+    const onError = (res: { errMsg: string }) => {
+      fail && fail(res)
+      complete && complete(res)
+      reject(res)
+    }
+    try {
+      task = createUploadTask({
+        url,
+        header,
+        name,
+        filePath,
+        formData,
+        timeout,
+        fileName,
+        withCredentials,
+        success: res => {
+          success && success(res)
+          complete && complete(res)
+          resolve(res)
+        },
+        error: onError
+      })
+    } catch (cause) {
+      task = inactiveTransferTask
+      onError({ errMsg: `uploadFile:fail ${cause?.message ?? String(cause)}` })
+    }
   }) as any
 
   result.headersReceive = task.onHeadersReceived.bind(task)

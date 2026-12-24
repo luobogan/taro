@@ -7,9 +7,10 @@ import { hydrate } from '../hydrate'
 import { extend, incrementId, isComment } from '../utils'
 import { eventSource } from './event-source'
 import { TaroEventTarget } from './event-target'
+import { bumpNearestCtxEpochForRoot, getNearestCtx } from './nearest-ctx'
 import { NodeType } from './node_types'
 
-import type { TFunc, UpdatePayload } from '../interface'
+import type { MpInstance, TFunc, UpdatePayload } from '../interface'
 import type { TaroDocument } from './document'
 import type { TaroElement } from './element'
 import type { TaroRootElement } from './root'
@@ -69,6 +70,10 @@ export class TaroNode extends TaroEventTarget {
     return this.parentNode?._root || null
   }
 
+  public get _scope (): MpInstance | null | undefined {
+    return getNearestCtx(this)
+  }
+
   protected findIndex (refChild: TaroNode): number {
     const index = this.childNodes.indexOf(refChild)
 
@@ -119,6 +124,15 @@ export class TaroNode extends TaroEventTarget {
     return childNodes[childNodes.length - 1] || null
   }
 
+  public getRootNode (_options?: { composed?: boolean }): TaroNode {
+    // Mini programs have no shadow trees, so composed does not change the root.
+    let root: TaroNode = this
+    while (root.parentNode) {
+      root = root.parentNode
+    }
+    return root
+  }
+
   /**
    * @textContent 目前只能置空子元素
    * @TODO 等待完整 innerHTML 实现
@@ -160,6 +174,10 @@ export class TaroNode extends TaroEventTarget {
    *   3. insert D before C, D has the different parent of C
    */
   public insertBefore<T extends TaroNode> (newChild: T, refChild?: TaroNode | null, isReplace?: boolean): T {
+    // Validate before detaching newChild or consuming a DocumentFragment.
+    if (refChild) this.findIndex(refChild)
+    if (newChild === refChild) return newChild
+
     if (newChild.nodeName === DOCUMENT_FRAGMENT) {
       newChild.childNodes.reduceRight((previousValue, currentValue) => {
         this.insertBefore(currentValue, previousValue)
@@ -228,6 +246,10 @@ export class TaroNode extends TaroEventTarget {
       }
     }
 
+    if (this._root) {
+      bumpNearestCtxEpochForRoot(this._root)
+    }
+
     MutationObserver.record({
       type: MutationRecordType.CHILD_LIST,
       target: this,
@@ -266,6 +288,12 @@ export class TaroNode extends TaroEventTarget {
    */
   public replaceChild (newChild: TaroNode, oldChild: TaroNode) {
     if (oldChild.parentNode !== this) return
+    if (newChild === oldChild) return oldChild
+
+    // An empty fragment inserts nothing, so removal must schedule the update.
+    if (newChild.nodeName === DOCUMENT_FRAGMENT && !newChild.hasChildNodes()) {
+      return this.removeChild(oldChild)
+    }
 
     // Insert the newChild
     this.insertBefore(newChild, oldChild, true)
@@ -313,6 +341,10 @@ export class TaroNode extends TaroEventTarget {
     // Serialization
     if (this._root && doUpdate !== false) {
       this.updateChildNodes()
+    }
+
+    if (this._root) {
+      bumpNearestCtxEpochForRoot(this._root)
     }
 
     return child

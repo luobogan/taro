@@ -1,6 +1,6 @@
 {
   "name": "@tarojs/plugin-framework-vue3",
-  "version": "4.2.1",
+  "version": "4.3.3",
   "description": "Vue3 框架插件",
   "author": "O2Team",
   "homepage": "https://github.com/nervjs/taro",
@@ -27,7 +27,7 @@
     "url": "https://github.com/NervJS/taro/issues"
   },
   "engines": {
-    "node": ">= 18"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "dependencies": {
     "lodash": "4.17.21",
@@ -42,7 +42,7 @@
     "@tarojs/taro": "workspace:*",
     "@vue/compiler-core": "^3.4.25",
     "vite": "^4.2.0",
-    "webpack": "5.91.0",
+    "webpack": "5.104.1",
     "vue": "^3.4.25"
   },
   "peerDependencies": {

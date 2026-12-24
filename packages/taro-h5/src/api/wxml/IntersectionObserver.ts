@@ -23,6 +23,8 @@ export class TaroH5IntersectionObserver implements Taro.IntersectionObserver {
   private _observerInst: IntersectionObserver
   // 监控中的选择器
   private _listeners: TListener[] = []
+  // disconnect 后使尚未执行的 nextTick 注册失效
+  private _observeVersion = 0
   // 参照区域
   private _root: Element | null
   // 用来扩展（或收缩）参照节点布局区域的边界
@@ -53,6 +55,7 @@ export class TaroH5IntersectionObserver implements Taro.IntersectionObserver {
     return new IntersectionObserver(entries => {
       entries.forEach(entry => {
         const _callback = this._getCallbackByElement(entry.target)
+        const target = entry.target as HTMLElement
         const result = {
           boundingClientRect: entry.boundingClientRect,
           intersectionRatio: entry.intersectionRatio,
@@ -60,6 +63,8 @@ export class TaroH5IntersectionObserver implements Taro.IntersectionObserver {
           relativeRect: entry.rootBounds || { left: 0, right: 0, top: 0, bottom: 0 },
           // 使用时间戳而不是entry.time，跟微信小程序一致
           time: Date.now(),
+          id: target.id || undefined,
+          dataset: 'dataset' in target ? target.dataset : undefined,
         }
         // web端会默认首次触发
         if (!this._isInited) {
@@ -80,6 +85,7 @@ export class TaroH5IntersectionObserver implements Taro.IntersectionObserver {
   }
 
   public disconnect (): void {
+    this._observeVersion++
     if (this._observerInst) {
       let listener
       while ((listener = this._listeners.pop())) {
@@ -98,11 +104,18 @@ export class TaroH5IntersectionObserver implements Taro.IntersectionObserver {
       return
     }
 
-    const nodeList = this._options.observeAll
-      ? this.container.querySelectorAll(targetSelector)
-      : [this.container.querySelector(targetSelector)]
+    const container: Element = this.container as Element
+    const selfMatch = container.nodeType === 1 && container.matches(targetSelector) ? container : null
+    let nodeList: (Element | null)[]
+    if (this._options.observeAll) {
+      nodeList = [selfMatch, ...container.querySelectorAll(targetSelector)]
+    } else {
+      nodeList = [selfMatch || container.querySelector(targetSelector)]
+    }
 
+    const observeVersion = this._observeVersion
     Taro.nextTick(() => {
+      if (observeVersion !== this._observeVersion || this._listeners.length) return
       nodeList.forEach(element => {
         if (!element) return
         this._observerInst.observe(element)

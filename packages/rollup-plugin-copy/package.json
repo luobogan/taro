@@ -1,6 +1,6 @@
 {
   "name": "rollup-plugin-copy",
-  "version": "4.2.1",
+  "version": "4.3.3",
   "description": "rollup-plugin-copy for taro",
   "private": true,
   "author": "O2Team",
@@ -17,7 +17,7 @@
     "dev": "tsc -w"
   },
   "engines": {
-    "node": ">= 18"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "dependencies": {
     "@tarojs/helper": "workspace:*"

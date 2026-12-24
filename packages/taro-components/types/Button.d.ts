@@ -138,6 +138,13 @@ interface ButtonProps extends StandardProps {
    * @default false
    */
   showMessageCard?: boolean
+  /** 当手机号快速验证或手机号实时验证额度用尽时，是否对用户展示平台默认提示
+   *
+   * 生效时机：`open-type="getPhoneNumber"` 或 `open-type="getRealtimePhoneNumber"`
+   * @supported weapp
+   * @default true
+   */
+  phoneNumberNoQuotaToast?: boolean
   /** 生活号 id，必须是当前小程序同主体且已关联的生活号，open-type="lifestyle" 时有效。
    * @supported alipay, qq
    */
@@ -267,8 +274,8 @@ interface ButtonProps extends StandardProps {
    */
   onChooseAvatar?: CommonEventFunction
   /**
-   * 用户同意隐私协议事件回调，`open-type="agreePrivacyAuthorization"`时有效
-   * @supported weapp
+   * 用户同意隐私协议事件回调，`open-type="agreePrivacyAuthorization"` 时有效
+   * @supported weapp, alipay
    */
   onAgreePrivacyAuthorization?: CommonEventFunction
   /** 点击。
@@ -426,6 +433,10 @@ declare namespace ButtonProps {
       share
       /** 支持小程序授权 */
       getAuthorize
+      /** 用户同意隐私协议
+       * @see https://opendocs.alipay.com/mini/0ba4k9
+       */
+      agreePrivacyAuthorization
       /** 分享到通讯录好友 */
       contactShare
       /** 关注生活号 */

@@ -13,6 +13,11 @@ interface ScrollViewProps extends StandardProps {
    * @rn 二选一
    */
   scrollY?: boolean
+  /** 是否阻止 touchmove 事件冒泡
+   * @supported h5
+   * @default true
+   */
+  stopTouchMovePropagation?: boolean
   /** 距顶部/左边多远时（单位px），触发 scrolltoupper 事件
    * @default 50
    * @supported weapp, alipay, swan, tt, qq, jd, h5, rn, harmony_hybrid, ascf
@@ -190,6 +195,11 @@ interface ScrollViewProps extends StandardProps {
    * @default 'start'
    */
   scrollIntoViewAlignment?: 'start' | 'center' | 'end' | 'nearest'
+  /** 跳转到 scroll-into-view 目标节点时的额外偏移。skyline 自基础库 3.1.0 起支持，webview 自基础库 3.6.0 起支持
+   * @supported weapp
+   * @default 0
+   */
+  scrollIntoViewOffset?: number
   /** 开启下拉二级能力
    * @supported weapp
    * @default false
