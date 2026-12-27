@@ -94,3 +94,5 @@ chrome
 docs/superpowers/
 .codegraph/
 
+.husky/commit-msg
+.husky/pre-commit
